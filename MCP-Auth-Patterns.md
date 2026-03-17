@@ -190,6 +190,16 @@ sequenceDiagram
 - **Requires a browser context** — the user must be able to open a URL and complete an interactive login. This may not work in headless or fully automated environments.
 - **Without URL mode elicitation, the retry is manual** — the user must tell the MCP client to try again after logging in, since the client has no programmatic way to know the login completed. With URL mode elicitation support, the server can send a `notifications/elicitation/complete` notification to automate this.
 
+> **⚠️ Security Note: Session Hijacking Risk**
+>
+> Pattern C requires the MCP server to cache APS tokens per user session, typically keyed by the `mcp-session-id` header. If an attacker can guess or obtain a valid session ID, they can make authenticated APS API calls on behalf of another user. Recommended mitigations:
+>
+> 1. **Use cryptographically random session IDs** — generate 128+ bits of entropy from a CSPRNG (e.g., `crypto.randomUUID()` or `crypto.randomBytes(32).toString('hex')`) to make brute-force guessing infeasible.
+> 2. **Bind sessions to a client fingerprint** — at session creation, record a secondary identifier such as the client's IP address, TLS client certificate hash, or a custom header value. Reject subsequent requests that don't match the original fingerprint.
+> 3. **Enforce short session TTLs and rotate session IDs** — expire sessions after a short inactivity window (e.g., 15–30 minutes) and periodically issue a new `mcp-session-id` in a response header while invalidating the old one, shrinking the attack window if a session ID leaks.
+> 4. **Rate-limit and monitor session lookups** — track requests with invalid or unknown session IDs per source IP. A spike in failed lookups is a strong signal of enumeration attempts.
+> 5. **Consider signed, encrypted session tokens** — instead of an opaque server-side session-to-token mapping, issue a session token that embeds the APS refresh token and user metadata, signed (e.g., HMAC) and encrypted (e.g., AES-GCM). This eliminates the server-side session store as an attack surface entirely. The tradeoff is that revocation requires maintaining a denylist for invalidated tokens.
+
 ---
 
 ## Summary Comparison
